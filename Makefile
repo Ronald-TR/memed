@@ -9,7 +9,7 @@ migrate-rollback:
 	migrate -path migrations -database "${DATABASE_URL}" down
 
 create-topic:
-		docker-compose -f docker-compose-infra.yaml exec kafka \
+		docker-compose --profile infra exec kafka \
 		kafka-topics \
 		--create \
 		--topic segmentations \

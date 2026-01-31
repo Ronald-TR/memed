@@ -1,0 +1,109 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "CSV Kafka Emitter Metrics",
+    "tags": ["csv-kafka-emitter", "kafka", "go"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Messages Produced",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "increase(produced_messages_total[5m])",
+            "legendFormat": "{{user_id}} - {{segmentation_type}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "displayName": "Messages"
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        }
+      },
+      {
+        "id": 2,
+        "title": "Messages Consumed",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "increase(consumed_messages_total[5m])",
+            "legendFormat": "{{user_id}} - {{segmentation_type}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "displayName": "Messages"
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        }
+      },
+      {
+        "id": 3,
+        "title": "Processing Duration",
+        "type": "heatmap",
+        "targets": [
+          {
+            "expr": "rate(message_processing_duration_ms_bucket[5m])",
+            "legendFormat": "{{operation}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms"
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 24,
+          "x": 0,
+          "y": 8
+        }
+      },
+      {
+        "id": 4,
+        "title": "Messages Rate",
+        "type": "graph",
+        "targets": [
+          {
+            "expr": "rate(produced_messages_total[1m])",
+            "legendFormat": "Produced Rate"
+          },
+          {
+            "expr": "rate(consumed_messages_total[1m])",
+            "legendFormat": "Consumed Rate"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ops"
+          }
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 24,
+          "x": 0,
+          "y": 16
+        }
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "refresh": "5s"
+  }
+}

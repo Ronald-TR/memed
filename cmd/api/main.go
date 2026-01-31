@@ -11,6 +11,7 @@ import (
 	"csv-kafka-emitter/internal/infrastructure/cache"
 	"csv-kafka-emitter/internal/infrastructure/database"
 	"csv-kafka-emitter/internal/infrastructure/http"
+	"csv-kafka-emitter/internal/infrastructure/telemetry"
 	"csv-kafka-emitter/pkg/config"
 )
 
@@ -30,6 +31,14 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// Initialize OpenTelemetry
+	otelShutdown, err := telemetry.InitOpenTelemetry("csv-kafka-api", "1.0.0")
+	if err != nil {
+		log.Printf("Failed to initialize OpenTelemetry: %v", err)
+	} else {
+		defer otelShutdown()
+	}
 
 	// Connect to database
 	log.Printf("Connecting to database: %s", cfg.Database.DSN)

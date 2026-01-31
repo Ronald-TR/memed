@@ -82,8 +82,10 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
     networks:
       - app-network
 
@@ -139,13 +141,30 @@ services:
     image: grafana/loki:latest
     profiles:
       - infra
-    command: [ "--config.file=/etc/loki/local-config.yaml" ]
+    command: [ "--config.file=/etc/loki/loki-config.yaml" ]
     volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml
       - loki_data:/loki
     ports:
       - "3100:3100"
     networks:
       - app-network
+
+  promtail:
+    image: grafana/promtail:latest
+    profiles:
+      - infra
+    volumes:
+      - ./promtail-config.yaml:/etc/promtail/config.yml
+      - /var/log:/var/log:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: [ "--config.file=/etc/promtail/config.yml" ]
+    depends_on:
+      - loki
+    networks:
+      - app-network
+    restart: unless-stopped
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
@@ -166,7 +185,7 @@ services:
     build: .
     profiles:
       - app
-    command: [ "go", "run", "cmd/producer/main.go", "-csv", "segmentations.csv" ]
+    command: [ "go", "run", "cmd/producer/main.go", "-csv", "segmentations-example.csv" ]
     environment:
       - ENV=prod
       - KAFKA_BROKERS=kafka:9092
@@ -193,7 +212,6 @@ services:
         condition: service_healthy
     networks:
       - app-network
-    restart: unless-stopped
 
   consumer:
     build: .

@@ -22,15 +22,22 @@ func main() {
 	}
 
 	// Initialize telemetry logger
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Initialize OpenTelemetry
+	otelShutdown, err := telemetry.InitOpenTelemetry("csv-kafka-consumer", "1.0.0")
+	if err != nil {
+		log.Fatalf("Failed to initialize OpenTelemetry: %v", err)
+	}
+	defer otelShutdown()
+
 	telemetryLogger := telemetry.NewLogger(telemetry.Config{
 		ServiceName:    "csv-kafka-consumer",
 		ServiceVersion: "1.0.0",
 		Environment:    os.Getenv("ENV"),
 	})
 	defer telemetryLogger.Close()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	// Log application startup
 	telemetryLogger.LogApplicationEvent("consumer.starting", map[string]interface{}{

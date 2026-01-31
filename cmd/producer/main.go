@@ -30,6 +30,13 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Initialize OpenTelemetry
+	otelShutdown, err := telemetry.InitOpenTelemetry("csv-kafka-producer", "1.0.0")
+	if err != nil {
+		log.Fatalf("Failed to initialize OpenTelemetry: %v", err)
+	}
+	defer otelShutdown()
+
 	// Initialize metrics
 	metrics, err := telemetry.NewMetrics(ctx, telemetry.MetricsConfig{
 		ServiceName:    "csv-kafka-producer",
