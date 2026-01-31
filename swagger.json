@@ -1,0 +1,134 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "CSV Kafka Emitter API",
+    "description": "API for retrieving user segmentation data",
+    "version": "1.0.0"
+  },
+  "host": "localhost:8080",
+  "basePath": "/api/v1",
+  "schemes": ["http"],
+  "paths": {
+    "/users/{user_id}/segmentations": {
+      "get": {
+        "summary": "Get user segmentations",
+        "description": "Retrieve all segmentations for a specific user",
+        "produces": ["application/json"],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "format": "int64",
+            "description": "User ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "schema": {
+              "$ref": "#/definitions/UserSegmentationsResponse"
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "description": "Check if the API is healthy and database is connected",
+        "produces": ["application/json"],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "schema": {
+              "$ref": "#/definitions/HealthResponse"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "UserSegmentationsResponse": {
+      "type": "object",
+      "required": ["user_id", "segmentations"],
+      "properties": {
+        "user_id": {
+          "type": "integer",
+          "format": "int64",
+          "description": "User ID"
+        },
+        "segmentations": {
+          "type": "object",
+          "description": "User segmentations grouped by type",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/Segmentation"
+            }
+          }
+        }
+      }
+    },
+    "Segmentation": {
+      "type": "object",
+      "required": ["name", "data"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Segmentation name"
+        },
+        "data": {
+          "type": "object",
+          "description": "Segmentation data"
+        }
+      }
+    },
+    "HealthResponse": {
+      "type": "object",
+      "required": ["status", "service", "database"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "Health status"
+        },
+        "service": {
+          "type": "string",
+          "description": "Service name"
+        },
+        "database": {
+          "type": "string",
+          "description": "Database connection status"
+        }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "string",
+          "description": "Error type"
+        },
+        "message": {
+          "type": "string",
+          "description": "Error message"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,278 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    profiles:
+      - infra
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=appdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    profiles:
+      - infra
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    profiles:
+      - infra
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: true
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD", "kafka-broker-api-versions", "--bootstrap-server", "kafka:9092" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:latest
+    profiles:
+      - infra
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD", "nc", "-z", "localhost", "2181" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:latest
+    profiles:
+      - infra
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - app-network
+
+  opentelemetry-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    profiles:
+      - infra
+    command: [ "--config=/etc/otel-collector-config.yaml" ]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8888:8888"
+    depends_on:
+      - grafana
+      - tempo
+    networks:
+      - app-network
+
+  tempo:
+    image: grafana/tempo:latest
+    profiles:
+      - infra
+    command: [ "-config.file=/etc/tempo/tempo-config.yaml" ]
+    volumes:
+      - ./tempo-config.yaml:/etc/tempo/tempo-config.yaml
+      - tempo_data:/tmp/tempo
+    ports:
+      - "3200:3200"
+    networks:
+      - app-network
+
+  prometheus:
+    image: prom/prometheus:latest
+    profiles:
+      - infra
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    volumes:
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - app-network
+
+  loki:
+    image: grafana/loki:latest
+    profiles:
+      - infra
+    command: [ "--config.file=/etc/loki/local-config.yaml" ]
+    volumes:
+      - loki_data:/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - app-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    profiles:
+      - infra
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=local
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
+      - KAFKA_CLUSTERS_0_ZOOKEEPER=zookeeper:2181
+    ports:
+      - "8081:8080"
+    depends_on:
+      - kafka
+      - zookeeper
+    networks:
+      - app-network
+  producer:
+    build: .
+    profiles:
+      - app
+    command: [ "go", "run", "cmd/producer/main.go", "-csv", "segmentations.csv" ]
+    environment:
+      - ENV=prod
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_TOPIC=segmentations
+      - KAFKA_CONSUMER_GROUP=segmentation-consumer
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/appdb
+      - WORKER_COUNT=10
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://opentelemetry-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_SDK_DISABLED=false
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_SERVICE_NAME=producer
+      - OTEL_SERVICE_VERSION=1.0.0
+      - OTEL_DEPLOYMENT_ENVIRONMENT=production
+    volumes:
+      - .:/app
+    working_dir: /app
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  consumer:
+    build: .
+    profiles:
+      - app
+    command: [ "go", "run", "cmd/consumer/main.go" ]
+    environment:
+      - ENV=prod
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_TOPIC=segmentations
+      - KAFKA_CONSUMER_GROUP=segmentation-consumer
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/appdb
+      - WORKER_COUNT=10
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://opentelemetry-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_SDK_DISABLED=false
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_SERVICE_NAME=consumer
+      - OTEL_SERVICE_VERSION=1.0.0
+      - OTEL_DEPLOYMENT_ENVIRONMENT=production
+    volumes:
+      - .:/app
+    working_dir: /app
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+    deploy:
+      replicas: 10
+
+  api:
+    build: .
+    profiles:
+      - app
+    command: [ "go", "run", "cmd/api/main.go" ]
+    ports:
+      - "8080:8080"
+    environment:
+      - ENV=prod
+      - KAFKA_BROKERS=kafka:9092
+      - KAFKA_TOPIC=segmentations
+      - KAFKA_CONSUMER_GROUP=segmentation-consumer
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/appdb
+      - WORKER_COUNT=10
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://opentelemetry-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_SDK_DISABLED=false
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_SERVICE_NAME=api
+      - OTEL_SERVICE_VERSION=1.0.0
+      - OTEL_DEPLOYMENT_ENVIRONMENT=production
+    volumes:
+      - .:/app
+    working_dir: /app
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
+  grafana_data:
+  tempo_data:
+  prometheus_data:
+  loki_data:
+
+
+networks:
+  app-network:
+    driver: bridge

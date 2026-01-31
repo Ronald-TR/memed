@@ -1,0 +1,19 @@
+server:
+  http_listen_port: 3200
+  grpc_listen_port: 3201
+  log_level: info
+
+ingester:
+  lifecycler:
+    ring:
+      replication_factor: 1
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /tmp/tempo
+
+querier:
+  frontend_worker:
+    frontend_address: localhost:3201
